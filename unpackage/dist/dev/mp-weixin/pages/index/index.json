@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "托予-充电比价",
+  "usingComponents": {
+    "station-editor": "../../components/StationEditor"
+  }
+}

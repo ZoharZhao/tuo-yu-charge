@@ -1,0 +1,6 @@
+{
+  "component": true,
+  "usingComponents": {
+    "ux-popup": "../ux-popup/ux-popup"
+  }
+}

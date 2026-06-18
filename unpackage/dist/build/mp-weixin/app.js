@@ -1,0 +1,1 @@
+"use strict";Object.defineProperty(exports,Symbol.toStringTag,{value:"Module"});const e=require("./common/vendor.js"),o=require("./uni_modules/unix-ui/fonts/loadFont.js");Math;const n=e.defineComponent({onLaunch(){o.LoadFontForWX()}});function t(){return{app:e.createSSRApp(n)}}t().app.mount("#app"),exports.createApp=t;

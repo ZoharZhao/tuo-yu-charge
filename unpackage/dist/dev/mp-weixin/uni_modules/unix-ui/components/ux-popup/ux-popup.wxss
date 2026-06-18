@@ -1,0 +1,67 @@
+:host{display:flex;flex-direction:column}
+
+/* 遮罩层 */
+.ux-popup.data-v-8d0e2418{
+	width:750rpx; 
+	position:fixed; 
+	z-index:999; 
+	left:-5000rpx; 
+	top:0; 
+	bottom: 0;
+	opacity:0;
+}
+.ux-popup-show.data-v-8d0e2418{
+	left: 0;
+	opacity:1;
+}
+.ux-popup-content.data-v-8d0e2418{overflow:hidden;}
+.ux-popup-content-center.data-v-8d0e2418{
+	transform: scale(0.1, 0.1);
+	transition-property:transform;
+	transition-duration:10ms;
+}
+.ux-popup-content-center-show.data-v-8d0e2418{
+	transform: scale(1,1);
+	transition-property:transform;
+	transition-duration:100ms;
+}
+.ux-popup-content-top.data-v-8d0e2418{
+	transform:translateY(-3000rpx);
+	transition-property:transform;
+	transition-duration:10ms;
+}
+.ux-popup-content-top-show.data-v-8d0e2418{
+	transform:translateY(0rpx);
+	transition-property:transform;
+	transition-duration:100ms;
+}
+.ux-popup-content-bottom.data-v-8d0e2418{
+	transform:translateY(3000rpx);
+	transition-property:transform;
+	transition-duration:10ms;
+}
+.ux-popup-content-bottom-show.data-v-8d0e2418{
+	transform:translateY(0rpx);
+	transition-property:transform;
+	transition-duration:100ms;
+}
+.ux-popup-content-left.data-v-8d0e2418{
+	transform:translateX(-1000rpx);
+	transition-property:transform;
+	transition-duration:10ms;
+}
+.ux-popup-content-left-show.data-v-8d0e2418{
+	transform:translateX(0rpx);
+	transition-property:transform;
+	transition-duration:100ms;
+}
+.ux-popup-content-right.data-v-8d0e2418{
+	transform:translateX(1000rpx);
+	transition-property:transform;
+	transition-duration:10ms;
+}
+.ux-popup-content-right-show.data-v-8d0e2418{
+	transform:translateX(0rpx);
+	transition-property:transform;
+	transition-duration:100ms;
+}

@@ -1,0 +1,48 @@
+export type ParkingRule = 'free' | 'freeHour' | 'tiered'
+
+export type TimeSlot = {
+  start: number
+  end: number
+  price: number
+  period?: string
+}
+
+export type Station = {
+  id: string
+  label: string
+
+  fixedPrice?: number
+  timeSlots?: TimeSlot[]
+
+  supportFast?: boolean
+  supportSlow?: boolean
+  power?: number
+  powerFast?: number
+  powerSlow?: number
+
+  parkingRule?: ParkingRule
+  parkingDesc?: string
+  parkingFreeMinutes?: number
+  parkingRatePerHour?: number
+  parkingMaxPerDay?: number
+}
+
+export type CalcData = {
+  currentSOC: number
+  targetSOC: number
+  startTime: string
+  isFast: boolean
+  batteryCapacityKwh: number
+}
+
+export type StationCalcResult = {
+  error: string | null
+  energy: number
+  durationMin: number
+  electricFee: number
+  parkingFee: number
+  total: number
+  endTime: string
+  unsupported: boolean
+  powerUsed?: number
+}

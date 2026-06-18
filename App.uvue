@@ -1,0 +1,20 @@
+<script>
+import { LoadFontCommon, LoadFontForWX } from '@/uni_modules/unix-ui/fonts/loadFont.uts'
+
+export default {
+  onLaunch() {
+    // #ifdef MP-WEIXIN
+    LoadFontForWX()
+    // #endif
+
+    // #ifndef MP-WEIXIN
+    LoadFontCommon()
+    // #endif
+  },
+}
+</script>
+
+<style lang="scss">
+@import "./uni.scss";
+@import "@/uni_modules/unix-ui/uxui.scss";
+</style>

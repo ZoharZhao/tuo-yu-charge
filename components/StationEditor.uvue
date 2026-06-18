@@ -1,0 +1,979 @@
+<template>
+  <view>
+    <ux-modal
+      ref="modalRef"
+	  width="95vw"
+      :title="title"
+      :customClass="['ux-bg-white', 'ux-border-radius-large']"
+      @close="emitClose"
+    >
+      <template v-slot:content>
+        <scroll-view scroll-y :show-scrollbar="false" class="ux-padding-small body">
+        <view class="ux-h6 ux-primary-text" style="font-weight: 700;">站点名称</view>
+        <view class="ux-mt-small name-input-wrap">
+          <!-- 这里按你的要求去掉左侧 label，只保留一个完整宽度的带边框输入框。 -->
+          <input class="ux-form-input ux-primary-text station-name-input" v-model="stationLabel" placeholder="例如：远洋快充" />
+        </view>
+        <view v-if="errors.stationLabel" class="ux-text-small ux-color-red2 ux-mt-small">{{ errors.stationLabel }}</view>
+
+        <view class="ux-h6 ux-primary-text ux-mt" style="font-weight: 700;">电价时段</view>
+        <view class="ux-mt-small">
+          <view class="slot-row" v-for="(slot, idx) in slots" :key="idx">
+            <view class="slot-input slot-period-wrap">
+              <!-- 点击后打开自定义 picker-view，这样可以给两列增加标题，并保持输入框式外观。 -->
+              <view class="slot-time-trigger" @tap="openTimePicker(idx, 'start')">
+                <view class="slot-time-display">
+                  <text class="ux-primary-text slot-time-text">{{ slot.startTime || '开始' }}</text>
+                </view>
+              </view>
+              <text class="slot-period-separator">-</text>
+              <view class="slot-time-trigger" @tap="openTimePicker(idx, 'end')">
+                <view class="slot-time-display">
+                  <text class="ux-primary-text slot-time-text">{{ slot.endTime || '结束' }}</text>
+                </view>
+              </view>
+            </view>
+            <view class="slot-input slot-price-wrap">
+              <input class="ux-form-input ux-primary-text slot-price" type="number" v-model="slot.price" placeholder="价格" />
+              <text class="slot-price-unit">元/度</text>
+            </view>
+            <button
+              size="mini"
+              type="warn"
+              class="ux-button-mini ux-noborder slot-delete-btn"
+              style="padding: 0 28rpx;"
+              :disabled="slots.length <= 1"
+              @tap="removeSlot(idx)"
+            >
+              删除
+            </button>
+          </view>
+        </view>
+        <view class="ux-flex ux-row ux-wrap ux-mt-small" style="gap: 10px;">
+          <button size="mini" type="primary" class="ux-button-mini ux-noborder" @tap="addSlot">
+            新增时段
+          </button>
+          <!-- #ifdef H5 -->
+          <!-- <button size="mini" type="default" class="ux-button-mini ux-noborder" @tap="ocrPickImage">
+            识别价格图片
+          </button> -->
+          <!-- #endif -->
+        </view>
+        <view v-if="errors.slotList" class="ux-text-small ux-color-red2 ux-mt-small">{{ errors.slotList }}</view>
+
+        <view class="ux-h6 ux-primary-text ux-mt" style="font-weight: 700;">停车费</view>
+        <view class="ux-form-item ux-flex ux-row ux-nowrap ux-align-items-center ux-mt-small">
+          <text class="ux-form-label ux-secondary-text">免费分钟</text>
+          <view class="ux-form-body">
+            <input class="ux-form-input ux-primary-text" type="number" v-model="parkingFreeMinutes" placeholder="15 (单位：min)" />
+          </view>
+        </view>
+        <view class="ux-form-item ux-flex ux-row ux-nowrap ux-align-items-center">
+          <text class="ux-form-label ux-secondary-text">每小时价格</text>
+          <view class="ux-form-body">
+            <input class="ux-form-input ux-primary-text" type="number" v-model="parkingRatePerHour" placeholder="0 (单位：元)" />
+          </view>
+        </view>
+        <view class="ux-form-item ux-flex ux-row ux-nowrap ux-align-items-center">
+          <text class="ux-form-label ux-secondary-text">封顶价格</text>
+          <view class="ux-form-body">
+            <input class="ux-form-input ux-primary-text" type="number" v-model="parkingMaxPerDay" placeholder="15 (单位：元)" />
+          </view>
+        </view>
+
+        <view class="ux-h6 ux-primary-text ux-mt" style="font-weight: 700;">支持充电</view>
+        <view class="ux-flex ux-row ux-wrap ux-mt-small">
+          <checkbox :checked="supportFast" @tap="toggleFast" class="ux-check-item">
+            <text class="ux-text-small">快充</text>
+          </checkbox>
+          <checkbox :checked="supportSlow" @tap="toggleSlow" class="ux-check-item">
+            <text class="ux-text-small">慢充</text>
+          </checkbox>
+        </view>
+        <view v-if="errors.support" class="ux-text-small ux-color-red2 ux-mt-small">{{ errors.support }}</view>
+
+        <view class="ux-h6 ux-primary-text ux-mt" style="font-weight: 700;">功率设置</view>
+        <view class="ux-form-item ux-flex ux-row ux-nowrap ux-align-items-center ux-mt-small">
+          <text class="ux-form-label ux-secondary-text">快充</text>
+          <view class="ux-form-body ux-flex ux-row ux-nowrap ux-align-items-center">
+            <input class="ux-form-input ux-primary-text" type="number" v-model="powerFast" placeholder="快充(默认: 120)" />
+            <text class="ux-secondary-text">kW</text>
+          </view>
+        </view>
+        <view class="ux-form-item ux-flex ux-row ux-nowrap ux-align-items-center">
+          <text class="ux-form-label ux-secondary-text">慢充</text>
+          <view class="ux-form-body ux-flex ux-row ux-nowrap ux-align-items-center">
+            <input class="ux-form-input ux-primary-text" type="number" v-model="powerSlow" placeholder="慢充(默认: 7)" />
+            <text class="ux-secondary-text">kW</text>
+          </view>
+        </view>
+        <view v-if="errors.power" class="ux-text-small ux-color-red2 ux-mt-small">{{ errors.power }}</view>
+        </scroll-view>
+      </template>
+
+      <template v-slot:btns>
+        <view class="ux-flex ux-row ux-space-between ux-padding-small" style="gap: 10px;">
+          <button type="default" class="ux-button ux-noborder btn-cancel" hover-class="ux-opacity-9" @tap="emitClose">
+            <text class="ux-button-text ux-secondary-text">取消</text>
+          </button>
+          <button type="default" class="ux-button ux-noborder btn-save" hover-class="ux-opacity-9" @tap="save">
+            <text class="ux-button-text ux-color-white">保存</text>
+          </button>
+        </view>
+      </template>
+    </ux-modal>
+
+    <view v-if="timePickerVisible" class="time-picker-mask" @tap="closeTimePicker">
+      <view class="time-picker-panel" @tap.stop="">
+        <view class="time-picker-toolbar">
+          <text class="time-picker-action" @tap="closeTimePicker">取消</text>
+          <text class="time-picker-title">{{ timePickerTitle }}</text>
+          <text class="time-picker-action time-picker-action-confirm" @tap="confirmTimePicker">完成</text>
+        </view>
+        <view class="time-picker-header">
+          <!-- 当前是 HH:mm 选择，所以列标题用“时 / 分”，避免和实际含义不一致。 -->
+          <text class="time-picker-header-text">时</text>
+          <text class="time-picker-header-text">分</text>
+        </view>
+        <!-- 显式指定选中指示器高度，和下面每一行的高度保持一致，避免 H5 下选中行文字看起来偏上或偏下。 -->
+        <picker-view class="ux-picker-view custom-time-picker-view" indicator-style="height: 44px;" :value="timePickerValue" @change="onTimePickerViewChange">
+          <picker-view-column class="ux-picker-view-column">
+            <view class="ux-picker-view-item" v-for="(item, idx) in timeHourOptions" :key="'hour-' + idx">
+              <text class="ux-picker-view-text">{{ item }}</text>
+            </view>
+          </picker-view-column>
+          <picker-view-column class="ux-picker-view-column">
+            <view class="ux-picker-view-item" v-for="(item, idx) in timeMinuteOptions" :key="'minute-' + idx">
+              <text class="ux-picker-view-text">{{ item }}</text>
+            </view>
+          </picker-view-column>
+        </picker-view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script>
+import { parseTimeRange } from '../utils/time.uts'
+
+const TIME_HOUR_OPTIONS = (() => {
+  const list = [] as string[]
+  for (let h = 0; h <= 24; h += 1) {
+    list.push(String(h).padStart(2, '0'))
+  }
+  return list
+})()
+
+const TIME_MINUTE_OPTIONS = (() => {
+  const list = [] as string[]
+  for (let m = 0; m < 60; m += 1) {
+    list.push(String(m).padStart(2, '0'))
+  }
+  return list
+})()
+
+// OCR 相关 CDN 地址拆开定义，避免把 corePath 错误地指向 tesseract.js 自身 dist 目录。
+const TESSERACT_SCRIPT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'
+const TESSERACT_WORKER_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js'
+const TESSERACT_CORE_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.0.0'
+
+export default {
+  props: {
+    visible: {
+      type: Boolean,
+      default: false,
+    },
+    station: {
+      type: Object,
+      default: null,
+    },
+  },
+  emits: ['close', 'save'],
+  data() {
+    return {
+      modalRef: null as any,
+      stationId: '',
+      stationLabel: '',
+      supportFast: false,
+      supportSlow: false,
+      powerFast: '',
+      powerSlow: '',
+      parkingFreeMinutes: '',
+      parkingRatePerHour: '',
+      parkingMaxPerDay: '',
+      // 这里直接使用新结构初始化，避免 UTS 继续把 slots 推断成旧的 { period, price } 类型。
+      slots: [{ startTime: '00:00', endTime: '24:00', price: '' }] as any[],
+      timePickerVisible: false,
+      timePickerSlotIndex: -1,
+      timePickerField: 'start',
+      timePickerHour: '00',
+      timePickerMinute: '00',
+      errors: {
+        stationLabel: '',
+        slotList: '',
+        support: '',
+        power: '',
+      },
+    }
+  },
+  computed: {
+    title() {
+      return this.station ? '编辑充电站' : '新增充电站'
+    },
+    timeHourOptions() {
+      return TIME_HOUR_OPTIONS
+    },
+    timeMinuteOptions() {
+      return TIME_MINUTE_OPTIONS
+    },
+    timePickerValue() {
+      const hourIndex = TIME_HOUR_OPTIONS.indexOf(String(this.timePickerHour || '00'))
+      const minuteIndex = TIME_MINUTE_OPTIONS.indexOf(String(this.timePickerMinute || '00'))
+      return [hourIndex >= 0 ? hourIndex : 0, minuteIndex >= 0 ? minuteIndex : 0]
+    },
+    timePickerTitle() {
+      return this.timePickerField === 'start' ? '选择开始时间' : '选择结束时间'
+    },
+  },
+  watch: {
+    visible: {
+      immediate: true,
+      handler(val) {
+        if (!val) {
+          this.$nextTick(() => {
+            this.closeModal()
+          })
+          return
+        }
+        this.fillFromStation()
+        this.$nextTick(() => {
+          this.openModal()
+        })
+      },
+    },
+    station: {
+      deep: true,
+      handler() {
+        if (!this.visible) return
+        this.fillFromStation()
+      },
+    },
+  },
+  mounted() {
+    this.modalRef = this.$refs['modalRef'] as any
+    if (this.visible) {
+      this.$nextTick(() => {
+        this.openModal()
+      })
+    }
+  },
+  methods: {
+    createEmptySlot() {
+      // 统一通过工厂函数生成时段行，避免不同入口创建的数据结构不一致。
+      return {
+        startTime: '00:00',
+        endTime: '24:00',
+        price: '',
+      }
+    },
+    splitPeriodText(periodText) {
+      // 旧数据与 OCR 结果仍然是 period 字符串，这里拆成 picker 需要的开始/结束时间。
+      const raw = String(periodText || '').trim()
+      if (!raw) return { startTime: '00:00', endTime: '24:00' }
+      const parts = raw.split('-').map((item) => String(item || '').trim())
+      if (parts.length !== 2) return { startTime: '00:00', endTime: '24:00' }
+      return {
+        startTime: parts[0] || '00:00',
+        endTime: parts[1] || '24:00',
+      }
+    },
+    buildPeriodText(startTime, endTime) {
+      // 保存前再拼回原有的 period 结构，确保后续计费逻辑无需改动。
+      const start = String(startTime || '00:00')
+      const end = String(endTime || '24:00')
+      return start + '-' + end
+    },
+    parsePickerTime(timeText) {
+      // 打开自定义 picker 前，先把当前字符串时间拆成小时和分钟，供 picker-view 双列定位。
+      const raw = String(timeText || '00:00')
+      if (raw === '24:00') return { hour: '24', minute: '00' }
+      const parts = raw.split(':')
+      return {
+        hour: String(parts[0] || '00').padStart(2, '0'),
+        minute: String(parts[1] || '00').padStart(2, '0'),
+      }
+    },
+    normalizePickerTime(hourText, minuteText) {
+      // 24 点只允许搭配 00 分；用户滚到 24 时，分钟自动归零，避免出现非法 24:59。
+      const hour = String(hourText || '00').padStart(2, '0')
+      const minute = hour === '24' ? '00' : String(minuteText || '00').padStart(2, '0')
+      return hour + ':' + minute
+    },
+    openTimePicker(idx, type) {
+      // 记录当前正在编辑的是哪一行、开始还是结束时间，再显示自定义 picker 面板。
+      const row = this.slots[idx]
+      if (!row) return
+      const currentTime = type === 'start' ? row.startTime : row.endTime
+      const parsed = this.parsePickerTime(currentTime)
+      this.timePickerSlotIndex = idx
+      this.timePickerField = type
+      this.timePickerHour = parsed.hour
+      this.timePickerMinute = parsed.minute
+      this.timePickerVisible = true
+    },
+    closeTimePicker() {
+      this.timePickerVisible = false
+      this.timePickerSlotIndex = -1
+    },
+    onTimePickerViewChange(e) {
+      // picker-view 返回的是两个列索引，这里同步成当前选中的“时 / 分”文本。
+      const values = e && e.detail && Array.isArray(e.detail.value) ? e.detail.value : [0, 0]
+      const hour = TIME_HOUR_OPTIONS[Number(values[0] || 0)] || '00'
+      let minute = TIME_MINUTE_OPTIONS[Number(values[1] || 0)] || '00'
+      if (hour === '24') minute = '00'
+      this.timePickerHour = hour
+      this.timePickerMinute = minute
+    },
+    confirmTimePicker() {
+      // 点“完成”时再真正写回当前时段行，避免用户滑动过程中频繁改动表单数据。
+      const idx = Number(this.timePickerSlotIndex)
+      const row = this.slots[idx]
+      if (!row) {
+        this.closeTimePicker()
+        return
+      }
+      const pickedTime = this.normalizePickerTime(this.timePickerHour, this.timePickerMinute)
+      if (this.timePickerField === 'start') {
+        row.startTime = pickedTime
+      } else {
+        row.endTime = pickedTime
+      }
+      this.closeTimePicker()
+    },
+    openModal() {
+      const ref = this.modalRef
+      if (!ref) return
+      if (typeof ref.open === 'function') return ref.open()
+      if (ref.$callMethod) return ref.$callMethod('open')
+    },
+    closeModal() {
+      const ref = this.modalRef
+      if (!ref) return
+      if (typeof ref.close === 'function') return ref.close()
+      if (ref.$callMethod) return ref.$callMethod('close')
+    },
+    emitClose() {
+      this.$emit('close')
+    },
+    clearErrors() {
+      this.errors.stationLabel = ''
+      this.errors.slotList = ''
+      this.errors.support = ''
+      this.errors.power = ''
+    },
+    fillFromStation() {
+      this.clearErrors()
+      const s = this.station
+
+      this.stationId = s && s.id ? String(s.id) : ''
+      this.stationLabel = s && s.label ? String(s.label) : ''
+      this.supportFast = Boolean(s && s.supportFast)
+      this.supportSlow = Boolean(s && s.supportSlow)
+      this.powerFast = s && s.powerFast ? String(s.powerFast) : ''
+      this.powerSlow = s && s.powerSlow ? String(s.powerSlow) : ''
+      this.parkingFreeMinutes = s && s.parkingFreeMinutes ? String(s.parkingFreeMinutes) : ''
+      this.parkingRatePerHour = s && s.parkingRatePerHour ? String(s.parkingRatePerHour) : ''
+      this.parkingMaxPerDay = s && s.parkingMaxPerDay ? String(s.parkingMaxPerDay) : ''
+
+      if (s && s.timeSlots && Array.isArray(s.timeSlots) && s.timeSlots.length > 0) {
+        this.slots = s.timeSlots.map((t) => {
+          const slotTime = this.splitPeriodText(t.period || '')
+          return {
+            startTime: slotTime.startTime,
+            endTime: slotTime.endTime,
+            price: String(t.price ?? ''),
+          }
+        })
+      } else if (s && s.fixedPrice !== undefined && s.fixedPrice !== null) {
+        this.slots = [{ startTime: '00:00', endTime: '24:00', price: String(s.fixedPrice) }]
+      } else {
+        this.slots = [this.createEmptySlot()]
+      }
+      if (!this.slots.length) this.slots = [this.createEmptySlot()]
+    },
+    addSlot() {
+      // 新增行默认给出完整全天区间，用户只需滑动调整开始/结束时间即可。
+      this.slots.push(this.createEmptySlot())
+    },
+    removeSlot(idx) {
+      if (this.slots.length <= 1) return
+      this.slots.splice(idx, 1)
+      if (!this.slots.length) this.slots = [this.createEmptySlot()]
+    },
+    toggleFast() {
+      this.supportFast = !this.supportFast
+    },
+    toggleSlow() {
+      this.supportSlow = !this.supportSlow
+    },
+    validate() {
+      this.clearErrors()
+
+      const label = (this.stationLabel || '').trim()
+      if (!label) {
+        this.errors.stationLabel = '请填写站点名称。'
+        return false
+      }
+
+      if (!this.slots.length) {
+        this.errors.slotList = '至少填写一个电价时段。'
+        return false
+      }
+
+      let validSlots = true
+      for (const row of this.slots) {
+        const periodText = this.buildPeriodText(row.startTime, row.endTime)
+        const priceValue = parseFloat(String(row.price || ''))
+        const range = parseTimeRange(periodText)
+        if (!range || Number.isNaN(priceValue)) {
+          validSlots = false
+        }
+      }
+      if (!validSlots) {
+        this.errors.slotList = '请检查电价时段和价格填写是否完整。'
+        return false
+      }
+
+      if (!this.supportFast && !this.supportSlow) {
+        this.errors.support = '请至少勾选快充或慢充。'
+        return false
+      }
+
+      const powerFastValue = parseFloat(String(this.powerFast || ''))
+      const powerSlowValue = parseFloat(String(this.powerSlow || ''))
+      if (this.supportFast && (Number.isNaN(powerFastValue) || powerFastValue <= 0)) {
+        this.errors.power = '快充功率必须填写且大于 0。'
+        return false
+      }
+      if (this.supportSlow && (Number.isNaN(powerSlowValue) || powerSlowValue <= 0)) {
+        this.errors.power = '慢充功率必须填写且大于 0。'
+        return false
+      }
+
+      return true
+    },
+    buildStation() {
+      const label = String(this.stationLabel || '').trim() || '未命名站点'
+      const supportFast = Boolean(this.supportFast)
+      const supportSlow = Boolean(this.supportSlow)
+
+      const powerFastValue = parseFloat(String(this.powerFast || ''))
+      const powerSlowValue = parseFloat(String(this.powerSlow || ''))
+
+      const parkingFreeMinutes = parseInt(String(this.parkingFreeMinutes || ''), 10) || 0
+      const parkingRatePerHour = parseFloat(String(this.parkingRatePerHour || '')) || 0
+      const parkingMaxPerDay = parseFloat(String(this.parkingMaxPerDay || '')) || 0
+
+      const timeSlots = [] as any[]
+      for (const row of this.slots) {
+        const periodText = this.buildPeriodText(row.startTime, row.endTime)
+        const priceValue = parseFloat(String(row.price || ''))
+        const range = parseTimeRange(periodText)
+        if (!range || Number.isNaN(priceValue)) continue
+        timeSlots.push({ start: range.start, end: range.end, price: priceValue, period: periodText })
+      }
+
+      const station = {
+        id: this.stationId || 'S' + Date.now(),
+        label,
+        supportFast,
+        supportSlow,
+        powerFast: supportFast ? powerFastValue || 120 : undefined,
+        powerSlow: supportSlow ? powerSlowValue || 7 : undefined,
+        parkingRule: 'tiered',
+        parkingFreeMinutes,
+        parkingRatePerHour,
+        parkingMaxPerDay,
+        parkingDesc: '',
+      }
+
+      if (timeSlots.length === 1 && timeSlots[0].start === 0 && timeSlots[0].end === 1440) {
+        station.fixedPrice = timeSlots[0].price
+      } else if (timeSlots.length > 0) {
+        station.timeSlots = timeSlots
+      }
+
+      return station
+    },
+    save() {
+      if (!this.validate()) return
+      const station = this.buildStation()
+      this.$emit('save', station)
+    },
+    normalizeTimeToken(token) {
+      const raw = String(token || '').trim().replace('：', ':')
+      if (!raw) return null
+      const cleaned = raw.replace(/[^0-9:]/g, '')
+      if (!cleaned) return null
+      if (cleaned.includes(':')) {
+        const parts = cleaned.split(':')
+        const h = parseInt(parts[0] || '', 10)
+        const m = parseInt(parts[1] || '0', 10)
+        if (Number.isNaN(h) || Number.isNaN(m)) return null
+        const hh = String(Math.min(Math.max(h, 0), 24)).padStart(2, '0')
+        const mm = String(Math.min(Math.max(m, 0), 59)).padStart(2, '0')
+        if (hh === '24' && mm !== '00') return '23:59'
+        return hh + ':' + mm
+      }
+
+      const digits = cleaned.replace(/[^0-9]/g, '')
+      if (digits.length <= 2) {
+        const h = parseInt(digits, 10)
+        if (Number.isNaN(h)) return null
+        return String(Math.min(Math.max(h, 0), 24)).padStart(2, '0') + ':00'
+      }
+      if (digits.length === 3 || digits.length === 4) {
+        const h = parseInt(digits.slice(0, -2), 10)
+        const m = parseInt(digits.slice(-2), 10)
+        if (Number.isNaN(h) || Number.isNaN(m)) return null
+        const hh = String(Math.min(Math.max(h, 0), 24)).padStart(2, '0')
+        const mm = String(Math.min(Math.max(m, 0), 59)).padStart(2, '0')
+        if (hh === '24' && mm !== '00') return '23:59'
+        return hh + ':' + mm
+      }
+      return null
+    },
+    parseSlotsFromOcrText(text) {
+      const lines = String(text || '')
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+
+      const slots = [] as any[]
+      const rangeRe = /(\d{1,2}[:：]?\d{0,2})\s*[-~—至]\s*(\d{1,2}[:：]?\d{0,2})/
+      const priceRe = /(\d+(?:\.\d+)?)/
+
+      for (const line of lines) {
+        const match = line.match(rangeRe)
+        if (!match) continue
+
+        const start = this.normalizeTimeToken(match[1])
+        const end = this.normalizeTimeToken(match[2])
+        if (!start || !end) continue
+
+        const rest = line.replace(match[0], ' ')
+        const pm = rest.match(priceRe)
+        if (!pm) continue
+
+        const price = pm[1]
+        if (Number.isNaN(parseFloat(price))) continue
+        slots.push({ startTime: start, endTime: end, price })
+      }
+
+      if (!slots.length) return []
+
+      const unique = [] as any[]
+      const seen = new Set()
+      for (const s of slots) {
+        const k = this.buildPeriodText(s.startTime, s.endTime) + '|' + s.price
+        if (seen.has(k)) continue
+        seen.add(k)
+        unique.push(s)
+      }
+
+      return unique
+    },
+    loadScriptOnce(url) {
+      return new Promise((resolve, reject) => {
+        // #ifdef H5
+        const w = window
+        if (w.__tuoyu_charge_ocr_loaded) return resolve(true)
+        const script = document.createElement('script')
+        script.src = url
+        script.onload = () => {
+          w.__tuoyu_charge_ocr_loaded = true
+          resolve(true)
+        }
+        script.onerror = reject
+        document.head.appendChild(script)
+        // #endif
+      })
+    },
+    async ocrPickImage() {
+      // #ifdef H5
+      let worker: any = null
+      try {
+        uni.showLoading({ title: '选择图片...' })
+
+        const chooseRes: any = await new Promise((resolve, reject) => {
+          uni.chooseImage({
+            count: 1,
+            success: resolve,
+            fail: reject,
+          })
+        })
+
+        const path = chooseRes && chooseRes.tempFilePaths && chooseRes.tempFilePaths[0]
+        if (!path) {
+          uni.hideLoading()
+          uni.showToast({ title: '未选择图片', icon: 'none' })
+          return
+        }
+
+        uni.showLoading({ title: '加载OCR引擎...' })
+        await this.loadScriptOnce(TESSERACT_SCRIPT_URL)
+
+        const Tesseract = window.Tesseract
+        if (!Tesseract || typeof Tesseract.createWorker !== 'function') {
+          uni.hideLoading()
+          uni.showToast({ title: 'OCR引擎加载失败', icon: 'none' })
+          return
+        }
+
+        uni.showLoading({ title: '识别中...' })
+        const w: any = window
+        const f: any = w && w.fetch ? w.fetch.bind(w) : null
+        if (!f) {
+          uni.hideLoading()
+          uni.showToast({ title: '当前环境不支持识别', icon: 'none' })
+          return
+        }
+        const blob = await f(String(path)).then((r: any) => r.blob())
+
+        worker = await Tesseract.createWorker('chi_sim+eng', 1, {
+          workerPath: TESSERACT_WORKER_URL,
+          corePath: TESSERACT_CORE_URL,
+          workerBlobURL: false,
+          logger: (m: any) => console.log('[OCR]', m),
+        })
+
+        const result = await worker.recognize(blob)
+
+        const text = (result && result.data && result.data.text) || ''
+        if (text) console.log('[OCR] text', text.slice(0, 1200))
+        const slots = this.parseSlotsFromOcrText(text)
+
+        uni.hideLoading()
+
+        if (!slots.length) {
+          uni.showToast({ title: '未识别到时段/价格，可手动调整', icon: 'none' })
+          if (text) {
+            uni.showModal({
+              title: '识别到的文本(节选)',
+              content: text.slice(0, 800),
+              showCancel: false,
+            })
+          }
+          return
+        }
+
+        this.slots = slots
+        uni.showToast({ title: '已填充识别结果，请核对', icon: 'none' })
+      } catch (e) {
+        console.error('[OCR] 识别失败', e)
+        const msg = (e && (e as any).message) ? String((e as any).message) : String(e || '')
+        uni.hideLoading()
+        uni.showToast({ title: '识别失败，请查看控制台', icon: 'none' })
+        if (msg) {
+          uni.showModal({
+            title: '识别失败原因',
+            content: msg.slice(0, 800),
+            showCancel: false,
+          })
+        }
+      } finally {
+        if (worker && typeof worker.terminate === 'function') {
+          try {
+            await worker.terminate()
+          } catch (_) {}
+        }
+      }
+      // #endif
+    },
+  },
+}
+</script>
+
+<style lang="scss">
+.body {
+  max-height: 60vh;
+}
+
+.body,
+.body :deep(.uni-scroll-view),
+.body :deep(.uni-scroll-view-content) {
+  /* 弹窗内容区在 H5 下隐藏滚动条，小程序端配合 show-scrollbar=false 一起生效。 */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.body :deep(.uni-scroll-view::-webkit-scrollbar),
+.body :deep(.uni-scroll-view-content::-webkit-scrollbar) {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.body uni-input.ux-form-input {
+  height: auto !important;
+  min-height: 0px !important;
+  margin: 0;
+  display: block !important;
+  flex: 0 0 auto !important;
+}
+
+.body :deep(.uni-input-wrapper),
+.body :deep(.uni-input-form) {
+  height: auto !important;
+  align-items: center;
+}
+
+.body :deep(.uni-input-input),
+.body :deep(.uni-input-placeholder) {
+  line-height: 22px !important;
+  height: auto !important;
+  flex: 0 0 auto !important;
+  align-self: center !important;
+}
+
+.name-input-wrap {
+  /* 站点名称输入框单独做成完整一行的容器，避免沿用表单行布局后左侧预留 label 空位。 */
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 12rpx 20rpx;
+  border: 1px solid #dce1e9;
+  border-radius: 14rpx;
+  background: #fff;
+  box-sizing: border-box;
+}
+
+.station-name-input {
+  /* 输入框自身不再画边框，由外层容器统一承接视觉样式。 */
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border-width: 0px;
+}
+
+.slot-row {
+  /* 使用三列布局控制“时段 / 价格 / 删除”总宽度，保证整行不会超出弹窗。 */
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.65fr) 112rpx;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.slot-period-wrap {
+  min-width: 0;
+  gap: 8rpx;
+}
+
+.slot-price-wrap {
+  min-width: 0;
+  gap: 8rpx;
+  overflow: hidden;
+}
+
+.slot-input {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: 12rpx 20rpx;
+  border: 1px solid #dce1e9;
+  border-radius: 14rpx;
+  background: #fff;
+  box-sizing: border-box;
+  height: 84rpx;
+}
+
+.slot-input .ux-form-input {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  margin: 0;
+  padding: 0;
+  height: auto;
+  line-height: normal;
+  background: transparent;
+  border-width: 0px;
+}
+
+.slot-input uni-input.ux-form-input {
+  /* 覆盖前面 body 级别的兜底规则，恢复时段行内输入框的可伸缩能力。 */
+  display: flex !important;
+  flex: 1 1 0 !important;
+  width: 0 !important;
+}
+
+.slot-price {
+  /* 价格输入框必须允许在窄宽度下收缩，否则浏览器会保留原生宽度把单位文字顶出容器。 */
+  width: 0 !important;
+  min-width: 0 !important;
+}
+
+.slot-time-trigger {
+  /* picker 外观做成输入框内的可点击区域，点击后通过系统 picker 滑动选择时间。 */
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.slot-time-display {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.slot-time-text {
+  display: block;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+
+.slot-period-separator {
+  flex: 0 0 auto;
+  margin: 0 8rpx;
+  color: #7a8599;
+  font-size: 14px;
+}
+
+.slot-price-unit {
+  flex: 0 0 auto;
+  color: #7a8599;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.slot-delete-btn {
+  /* 删除按钮保持单独列宽，避免压缩前两列导致内容超出弹窗。 */
+  width: 100%;
+  min-width: 0;
+  height: 84rpx;
+  line-height: 84rpx !important;
+  margin: 0;
+  padding: 0 !important;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.time-picker-mask {
+  /* 自定义时间选择器使用全屏遮罩承接点击关闭，替代系统默认底部 picker。 */
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 1001;
+  background: rgba(0, 0, 0, 0.28);
+  display: flex;
+  /* 底部弹层要靠主轴推到底部，之前误用了 align-items，导致面板没有真正贴底。 */
+  justify-content: flex-end;
+  align-items: stretch;
+}
+
+.time-picker-panel {
+  width: 100%;
+  background: #ffffff;
+  border-radius: 24rpx 24rpx 0 0;
+  overflow: hidden;
+}
+
+.time-picker-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 28rpx 16rpx;
+  border-bottom: 1px solid #eef1f5;
+}
+
+.time-picker-action {
+  color: #7a8599;
+  font-size: 15px;
+}
+
+.time-picker-action-confirm {
+  color: #3b7cff;
+  font-weight: 600;
+}
+
+.time-picker-title {
+  color: #0b1a33;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.time-picker-header {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 12rpx 28rpx 0;
+}
+
+.time-picker-header-text {
+  text-align: center;
+  color: #7a8599;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.custom-time-picker-view {
+  width: 100%;
+  height: 280px;
+}
+
+.custom-time-picker-view :deep(.ux-picker-view-column) {
+  /* 列容器使用显式高度，避免某些 H5 内核中子项按默认文本基线排版导致视觉不居中。 */
+  height: 100%;
+  width: 50vw !important;
+}
+
+.custom-time-picker-view :deep(.ux-picker-view-item) {
+  /* 每一项和 indicator-style 的 44px 高度保持一致，选中态文字自然垂直居中。 */
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  line-height: 44px;
+  box-sizing: border-box;
+}
+
+.custom-time-picker-view :deep(.ux-picker-view-text) {
+  /* 文本本身也设置相同行高，进一步消除不同浏览器默认行高造成的上下偏移。 */
+  display: block;
+  width: 100%;
+  text-align: center;
+  line-height: 44px;
+}
+
+.btn-cancel {
+  flex: 1;
+  background: #f2f5fa;
+}
+
+.btn-save {
+  flex: 1;
+  background: #0b1a33 !important;
+}
+
+.btn-cancel::after,
+.btn-save::after {
+  border: none;
+}
+</style>

@@ -1,0 +1,71 @@
+import type { CalcData, Station } from './models.uts'
+import { createDefaultStations } from './defaultStations.uts'
+
+export const STATION_STORAGE_KEY = 'chargingStationList'
+export const CALC_STORAGE_KEY = 'chargingCalcData'
+
+function safeParseJson(raw: string | null): any | null {
+  if (!raw) return null
+  try {
+    return JSON.parse(raw)
+  } catch (e) {
+    return null
+  }
+}
+
+function nowHHMM(): string {
+  const d = new Date()
+  const h = String(d.getHours()).padStart(2, '0')
+  const m = String(d.getMinutes()).padStart(2, '0')
+  return h + ':' + m
+}
+
+export function loadStationList(): Station[] {
+  try {
+    const raw = uni.getStorageSync(STATION_STORAGE_KEY) as string
+    const data = safeParseJson(raw)
+    if (Array.isArray(data) && data.length > 0) {
+      return data as Station[]
+    }
+  } catch (e) {}
+  return createDefaultStations()
+}
+
+export function saveStationList(list: Station[]): void {
+  try {
+    uni.setStorageSync(STATION_STORAGE_KEY, JSON.stringify(list))
+  } catch (e) {}
+}
+
+export function loadCalcData(): CalcData {
+  const fallback: CalcData = {
+    currentSOC: 12,
+    targetSOC: 80,
+    startTime: nowHHMM(),
+    isFast: true,
+    batteryCapacityKwh: 41,
+  }
+
+  try {
+    const raw = uni.getStorageSync(CALC_STORAGE_KEY) as string
+    const data = safeParseJson(raw)
+    if (!data || typeof data !== 'object') return fallback
+
+    return {
+      currentSOC: Number(data.currentSOC ?? fallback.currentSOC),
+      targetSOC: Number(data.targetSOC ?? fallback.targetSOC),
+      startTime: String(data.startTime ?? fallback.startTime),
+      isFast: Boolean(data.isFast ?? fallback.isFast),
+      batteryCapacityKwh: Number(data.batteryCapacityKwh ?? fallback.batteryCapacityKwh),
+    }
+  } catch (e) {
+    return fallback
+  }
+}
+
+export function saveCalcData(data: CalcData): void {
+  try {
+    uni.setStorageSync(CALC_STORAGE_KEY, JSON.stringify(data))
+  } catch (e) {}
+}
+

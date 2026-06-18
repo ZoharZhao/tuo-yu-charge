@@ -1,0 +1,6 @@
+{
+  "component": true,
+  "usingComponents": {
+    "ux-modal": "../uni_modules/unix-ui/components/ux-modal/ux-modal"
+  }
+}

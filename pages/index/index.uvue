@@ -1,0 +1,649 @@
+<template>
+  <scroll-view scroll-y :show-scrollbar="false" class="ux-body ux-page-color ux-flex1 page-scroll">
+    <view class="container">
+      <view class="ux-text-center" style="padding: 8px 0 16px;">
+		  <view class="ux-flex ux-align-items-center ux-row ux-justify-content-center">
+			<image class="brand-logo" src="@/static/logo.png" mode="widthFix" style="width: 40px;margin-right:10px;border-radius: 50%;" />
+			<text class="ux-h4 ux-primary-text ux-text-center" style="font-weight: 700;">托予-充电比价</text>
+		  </view>
+        <text class="ux-text-small ux-secondary-text ux-text-center" style="display: block; margin-top: 2px;">常充电站费用实时对比</text>
+      </view>
+
+      <view class="ux-bg-white ux-border ux-border-radius-large card">
+        <view class="ux-form-item ux-flex ux-row ux-nowrap ux-align-items-center">
+          <text class="ux-form-label ux-secondary-text">电池容量</text>
+          <view class="ux-form-body">
+            <!-- 仿照原始 HTML 的 input-group 结构，把输入框和单位放进同一个横向容器，避免 H5 下输入框把单位文字挤出可视区域。 -->
+            <view class="input-group-inline">
+              <input class="ux-form-input ux-primary-text input-group-field" type="number" v-model="calc.batteryCapacityKwh" @input="onAnyInput" />
+              <text class="ux-secondary-text input-group-suffix">kWh</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="ux-form-item ux-flex ux-row ux-nowrap ux-align-items-center">
+          <text class="ux-form-label ux-secondary-text">当前电量</text>
+          <view class="ux-form-body">
+            <!-- 百分比后缀单独占位并禁止收缩，保证移动端窄屏下仍然完整显示。 -->
+            <view class="input-group-inline">
+              <input class="ux-form-input ux-primary-text input-group-field" type="number" v-model="calc.currentSOC" @input="onAnyInput" />
+              <text class="ux-secondary-text input-group-suffix">%</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="ux-form-item ux-flex ux-row ux-nowrap ux-align-items-center">
+          <text class="ux-form-label ux-secondary-text">目标电量</text>
+          <view class="ux-form-body">
+            <!-- 目标电量的单位样式与其它两项保持一致，避免出现三个行尾标识显示异常。 -->
+            <view class="input-group-inline">
+              <input class="ux-form-input ux-primary-text input-group-field" type="number" v-model="calc.targetSOC" @input="onAnyInput" />
+              <text class="ux-secondary-text input-group-suffix">%</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="ux-form-item ux-flex ux-row ux-nowrap ux-align-items-center">
+          <text class="ux-form-label ux-secondary-text">开始时间</text>
+          <view class="ux-form-body">
+            <picker mode="time" :value="calc.startTime" @change="onPickTime">
+              <view class="time-box ux-border-radius ux-border ux-flex ux-row ux-nowrap ux-align-items-center ux-space-between">
+                <text class="ux-primary-text" style="font-size: 16px; font-weight: 500;">{{ calc.startTime }}</text>
+              </view>
+            </picker>
+          </view>
+        </view>
+
+        <view class="ux-form-item ux-flex ux-row ux-nowrap ux-align-items-center">
+          <text class="ux-form-label ux-secondary-text">充电模式</text>
+          <view class="ux-form-body">
+            <!-- 开关完全按原静态页的横向结构复刻，避免 uni-view 默认纵向 flex 让圆点位置错乱。 -->
+            <view class="toggle-group">
+              <view class="toggle-switch" :class="{ active: calc.isFast }" @tap="toggleMode">
+                <view class="knob"></view>
+              </view>
+              <text class="ux-primary-text toggle-status">{{ calc.isFast ? '快充' : '慢充' }}</text>
+            </view>
+          </view>
+        </view>
+
+        <button type="default" class="ux-button ux-noborder btn-primary" hover-class="ux-opacity-9" @tap="updateAll">
+          <text class="ux-button-text ux-color-white">更新计算结果</text>
+        </button>
+        <view v-if="restored" class="ux-text-small ux-secondary-text" style="margin-top: 10px;">已恢复上次输入</view>
+      </view>
+
+      <view class="ux-mt-large ux-mb-small">
+        <text class="ux-h6 ux-primary-text" style="font-weight: 700;">充电站列表</text>
+      </view>
+
+      <button type="default" class="ux-button ux-noborder btn-primary" hover-class="ux-opacity-9" @tap="openAdd">
+        <text class="ux-button-text ux-color-white">新增充电站</text>
+      </button>
+
+      <view class="ux-mt">
+        <view v-if="!stationList.length" class="station-card ux-bg-white ux-border ux-border-radius-large">
+          <view class="ux-flex ux-row ux-space-between ux-align-items-center">
+            <view class="station-badge station-generic">
+              <text class="ux-color-white" style="font-weight: 700;">暂无充电站</text>
+            </view>
+          </view>
+        </view>
+
+        <view
+          v-for="station in stationList"
+          :key="station.id"
+          class="station-card ux-bg-white ux-border ux-border-radius-large"
+          :class="{ disabled: isDisabled(station) }"
+        >
+          <view class="">
+            <view class="ux-flex ux-row ux-space-between ux-mb">
+            	<view class="station-badge ux-flex ux-row ux-align-items-center ux-nowrap" :class="stationClass(station)">
+            	  <!-- <text class="ux-color-white" style="font-weight: 700;">{{ station.id }}</text> -->
+            	  <text class="ux-color-white" style="font-size: 12px; opacity: 0.85;">{{ station.label || '未命名' }}</text>
+            	</view>
+				<view class="ux-flex1 ux-flex ux-row ux-nowrap ux-align-items-center ux-justify-content-end" style="gap: 6px;">
+					<text class="ux-primary-color action-link" @tap="openEdit(station)">编辑</text>
+					<text class="ux-primary-color action-link" @tap="onDelete(station.id)">删除</text>
+				</view>
+            </view>
+            <view class="ux-flex ux-row ux-nowrap ux-align-items-center" style="gap: 10px; flex-wrap: wrap; justify-content: flex-end;">
+              <view class="station-tag">
+                <text class="ux-secondary-text" style="font-size: 12px;">{{ formatStationPowerTag(station) }}</text>
+              </view>
+              <view v-if="bestStationId === station.id" class="badge-recommend">🏆 最省</view>
+            </view>
+          </view>
+
+          <view v-if="resultOf(station).unsupported || resultOf(station).error">
+            <view class="unavailable-msg">⚠️ {{ resultOf(station).error || (calc.isFast ? '不支持快充' : '不支持慢充') }}</view>
+            <view class="ux-flex ux-row ux-space-between ux-align-items-center detail-row">
+              <text class="ux-secondary-text">需充电量</text>
+              <text class="ux-primary-text" style="font-weight: 500;">{{ (resultOf(station).energy || 0).toFixed(1) }} kWh</text>
+            </view>
+          </view>
+
+          <view v-else>
+            <view class="meta ux-row ux-flex ux-align-items-center">
+              <text>{{ calc.isFast ? '快充' : '慢充' }} · {{ powerLabel(station) }}</text>
+              <text>· {{ priceDetail(station) }}</text>
+            </view>
+
+            <view class="price-grid">
+              <view class="price-item highlight">
+                <text class="label">总费用</text>
+                <text class="value">{{ resultOf(station).total.toFixed(2) }} <text class="unit">元</text></text>
+              </view>
+              <view class="price-item">
+                <text class="label">电费</text>
+                <text class="value">{{ resultOf(station).electricFee.toFixed(2) }} <text class="unit">元</text></text>
+              </view>
+              <view class="price-item">
+                <text class="label">停车费</text>
+                <text class="value">{{ resultOf(station).parkingFee.toFixed(2) }} <text class="unit">元</text></text>
+              </view>
+            </view>
+
+            <view class="ux-flex ux-row ux-space-between ux-align-items-center detail-row">
+              <text class="ux-secondary-text">充电量</text>
+              <text class="ux-primary-text" style="font-weight: 500;">{{ resultOf(station).energy.toFixed(2) }} kWh</text>
+            </view>
+            <view class="ux-flex ux-row ux-space-between ux-align-items-center detail-row">
+              <text class="ux-secondary-text">充电时长</text>
+              <text class="ux-primary-text" style="font-weight: 500;">{{ formatHours(resultOf(station).durationMin / 60) }}</text>
+            </view>
+            <view class="ux-flex ux-row ux-space-between ux-align-items-center detail-row">
+              <text class="ux-secondary-text">结束时间</text>
+              <text class="ux-primary-text" style="font-weight: 500;">{{ resultOf(station).endTime }}</text>
+            </view>
+            <view class="ux-flex ux-row ux-space-between ux-align-items-center detail-row">
+              <text class="ux-secondary-text">停车规则</text>
+              <text class="ux-secondary-text" style="font-size: 13px; text-align: right; max-width: 70%;">{{ parkingDesc(station) }}</text>
+            </view>
+
+            <view class="total-price">
+              <text class="ux-primary-text" style="font-size: 15px; font-weight: 600;">💰 预估总价</text>
+              <text class="amount" :class="stationClass(station)">{{ resultOf(station).total.toFixed(2) }} <text class="unit">元</text></text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+
+  <StationEditor :visible="editorVisible" :station="editorStation" @close="closeEditor" @save="onSaveStation" />
+</template>
+
+<script>
+import StationEditor from '../../components/StationEditor.uvue'
+import { calcStation, pickBestStationId } from '../../utils/calc.uts'
+import { formatHours } from '../../utils/time.uts'
+import { loadCalcData, loadStationList, saveCalcData, saveStationList, CALC_STORAGE_KEY } from '../../utils/storage.uts'
+
+export default {
+  components: {
+    StationEditor,
+  },
+  data() {
+    return {
+      restored: false,
+      calc: loadCalcData(),
+      stationList: loadStationList(),
+      results: {},
+      bestStationId: '',
+      editorVisible: false,
+      editorStation: null,
+    }
+  },
+  onLoad() {
+    const raw = uni.getStorageSync(CALC_STORAGE_KEY)
+    this.restored = Boolean(raw)
+    this.updateAll()
+  },
+  methods: {
+    formatHours,
+    onPickTime(e) {
+      this.calc.startTime = e.detail.value
+      this.onAnyInput()
+    },
+    toggleMode() {
+      this.calc.isFast = !this.calc.isFast
+      this.onAnyInput()
+    },
+    onAnyInput() {
+      this.updateAll()
+    },
+    normalizeCalc() {
+      const clamp = (n, min, max) => Math.min(Math.max(n, min), max)
+
+      const current = clamp(Number(this.calc.currentSOC) || 0, 0, 100)
+      const target = clamp(Number(this.calc.targetSOC) || 0, 0, 100)
+      const cap = Number(this.calc.batteryCapacityKwh) || 0
+
+      this.calc.currentSOC = current
+      this.calc.targetSOC = target
+      this.calc.batteryCapacityKwh = cap > 0 ? cap : 41
+
+      if (!this.calc.startTime) this.calc.startTime = '00:00'
+    },
+    updateAll() {
+      this.normalizeCalc()
+
+      const map = {} as any
+      const records = [] as any[]
+      for (const station of this.stationList) {
+        const r = calcStation(
+          station,
+          Number(this.calc.currentSOC),
+          Number(this.calc.targetSOC),
+          String(this.calc.startTime),
+          Boolean(this.calc.isFast),
+          Number(this.calc.batteryCapacityKwh)
+        )
+        map[station.id] = r
+        records.push({ stationId: station.id, result: r })
+      }
+
+      this.results = map
+      this.bestStationId = pickBestStationId(records) || ''
+
+      saveCalcData(this.calc)
+      saveStationList(this.stationList)
+    },
+    resultOf(station) {
+      return (
+        this.results[station.id] || {
+          error: null,
+          energy: 0,
+          durationMin: 0,
+          electricFee: 0,
+          parkingFee: 0,
+          total: 0,
+          endTime: this.calc.startTime || '00:00',
+          unsupported: false,
+        }
+      )
+    },
+    isDisabled(station) {
+      const r = this.resultOf(station)
+      return Boolean(r.unsupported || r.error)
+    },
+    formatStationPowerTag(station) {
+      const fast = station.supportFast ? `${station.powerFast || 120}kW` : null
+      const slow = station.supportSlow ? `${station.powerSlow || 7}kW` : null
+      if (fast && slow) return `快${fast} / 慢${slow}`
+      if (fast) return `快${fast}`
+      if (slow) return `慢${slow}`
+      return '无充电支持'
+    },
+    stationClass(station) {
+      if (station.id === 'A') return 'station-a'
+      if (station.id === 'B') return 'station-b'
+      if (station.id === 'C') return 'station-c'
+      return 'station-generic'
+    },
+    powerLabel(station) {
+      const r = this.resultOf(station)
+      if (r.powerUsed) return r.powerUsed.toFixed(0) + 'kW'
+      return '—'
+    },
+    priceDetail(station) {
+      if (station.fixedPrice !== undefined && station.fixedPrice !== null) return `固定 ${Number(station.fixedPrice).toFixed(2)} 元/度`
+      if (station.timeSlots) return '分时电价 (自动分段)'
+      return '—'
+    },
+    parkingDesc(station) {
+      if (station.parkingRule === 'tiered') {
+        const freeMin = station.parkingFreeMinutes || 0
+        const rate = station.parkingRatePerHour || 0
+        const cap = station.parkingMaxPerDay !== undefined ? station.parkingMaxPerDay : 0
+        let desc = `前${freeMin}min免费 · ${Number(rate).toFixed(2)}元/h`
+        if (cap > 0 && cap < 999) desc += ` · 封顶${Number(cap).toFixed(0)}元`
+        return desc
+      }
+      if (station.parkingRule === 'freeHour') {
+        const freeMin = station.parkingFreeMinutes || 60
+        const rate = station.parkingRatePerHour || 0
+        return `${freeMin}min免费 · 超时${Number(rate).toFixed(2)}元/h`
+      }
+      if (station.parkingRule === 'free') return '免停车费'
+      return station.parkingDesc || ''
+    },
+    openAdd() {
+      this.editorStation = null
+      this.editorVisible = true
+    },
+    openEdit(station) {
+      this.editorStation = JSON.parse(JSON.stringify(station))
+      this.editorVisible = true
+    },
+    closeEditor() {
+      this.editorVisible = false
+      this.editorStation = null
+    },
+    onSaveStation(station) {
+      const idx = this.stationList.findIndex((s) => s.id === station.id)
+      if (idx >= 0) {
+        this.stationList.splice(idx, 1, station)
+      } else {
+        this.stationList.push(station)
+      }
+      this.closeEditor()
+      this.updateAll()
+    },
+    onDelete(stationId) {
+      uni.showModal({
+        title: '确认删除',
+        content: '确认删除该充电站？',
+        success: (res) => {
+          if (!res.confirm) return
+          this.stationList = this.stationList.filter((s) => s.id !== stationId)
+          this.updateAll()
+        },
+      })
+    },
+  },
+}
+</script>
+
+<style lang="scss">
+@import "../../uni.scss";
+
+.container {
+  width: 98%;
+  max-width: 1024px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding-bottom: 40px;
+}
+
+.page-scroll,
+.page-scroll :deep(.uni-scroll-view),
+.page-scroll :deep(.uni-scroll-view-content) {
+  /* 主页滚动条在 H5 下强制隐藏，小程序端依赖 show-scrollbar=false。 */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.page-scroll :deep(.uni-scroll-view::-webkit-scrollbar),
+.page-scroll :deep(.uni-scroll-view-content::-webkit-scrollbar) {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.card {
+  padding: 20px 18px 22px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+}
+
+.time-box {
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0);
+}
+
+.input-group-inline {
+  /* 这里复刻原版 input-group：横向、单行、带统一边框背景，专门修复单位文字被输入框顶到容器外的问题。 */
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: nowrap;
+  min-width: 0;
+  gap: 10px;
+  padding: 0 12px;
+  border: 1px solid #dce1e9;
+  border-radius: 14px;
+  background: #fff;
+  margin-bottom: 10px;
+}
+
+.input-group-inline:focus-within {
+  /* 与原始页一致，输入聚焦时给容器提亮边框，顺带验证单位文字仍留在容器内。 */
+  border-color: #3b7cff;
+  background: #ffffff;
+}
+
+.input-group-field {
+  /* 输入框本体只负责可伸缩区域，宽度必须允许收缩，否则后缀会被挤出可视范围。 */
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  margin: 0;
+  height: 40px;
+}
+
+.input-group-suffix {
+  /* 单位文字固定展示，不参与压缩。 */
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.toggle-group {
+  /* 与原始 HTML 一样保持横向排列，防止 H5 下被 uni-view 默认纵向布局影响。 */
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  justify-content: flex-start;
+}
+
+.toggle-switch {
+  /* 开关外壳使用定位布局，避免依赖 flex 时圆点在 uni-view 下发生偏移。 */
+  position: relative;
+  width: 54px;
+  height: 30px;
+  border-radius: 18px;
+  background: #d8dde6;
+  border: 1px solid #cfd6e2;
+  display: block;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.toggle-switch.active {
+  background: #3b7cff;
+  border-color: #2a6df4;
+}
+
+.toggle-switch .knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  transition: left 0.2s ease;
+}
+
+.toggle-switch.active .knob {
+  left: 26px;
+}
+
+.toggle-status {
+  font-size: 15px;
+  font-weight: 600;
+  min-width: 44px;
+}
+
+.btn-primary {
+  width: 100%;
+  margin-top: 6px;
+  background: #0b1a33 !important;
+}
+
+.btn-primary::after {
+  border: none;
+}
+
+.station-card {
+  padding: 18px 18px 20px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+  margin-bottom: 14px;
+}
+
+.station-card.disabled {
+  opacity: 0.5;
+  filter: grayscale(0.3);
+}
+
+.station-badge {
+  gap: 6px;
+  padding: 4px 14px 4px 12px;
+  border-radius: 30px;
+  white-space: nowrap;
+}
+
+.station-badge text {
+  /* uni-app x 的 text 在 H5 下会带块级/预换行表现，这里显式改为单行内联流。 */
+  display: inline-block;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.station-tag {
+  background: #f2f5fa;
+  padding: 3px 12px;
+  border-radius: 30px;
+}
+
+.action-link {
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  position: relative;
+  z-index: 99;
+}
+
+.badge-recommend {
+  font-size: 11px;
+  background: #ffd700;
+  color: #0b1a33;
+  padding: 2px 12px;
+  border-radius: 30px;
+  font-weight: 700;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 8px 0 6px;
+  font-size: 13px;
+  color: #7a8599;
+}
+
+.price-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+
+.price-item {
+  background: #f7f9fc;
+  border-radius: 12px;
+  padding: 8px 6px;
+  text-align: center;
+}
+
+.price-item .label {
+  display: block;
+  font-size: 11px;
+  color: #7a8599;
+}
+
+.price-item .value {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0b1a33;
+  margin-top: 1px;
+}
+
+.price-item .unit {
+  font-size: 12px;
+  font-weight: 400;
+  color: #7a8599;
+}
+
+.price-item.highlight .value {
+  color: #3b7cff;
+}
+
+.detail-row {
+  padding: 5px 0;
+  border-bottom: 1px dashed #eef1f5;
+  font-size: 14px;
+}
+
+.total-price {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 2px solid #eef1f5;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.amount {
+  font-size: 26px;
+  font-weight: 800;
+  color: #0b1a33;
+}
+
+.amount .unit {
+  font-size: 16px;
+  font-weight: 500;
+  color: #7a8599;
+  margin-left: 2px;
+}
+
+.unavailable-msg {
+  text-align: center;
+  padding: 24px 0 16px;
+  color: #b0baca;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.station-a {
+  background: #2a6df4;
+}
+
+.station-b {
+  background: #0d9e6a;
+}
+
+.station-c {
+  background: #e67e22;
+}
+
+.station-generic {
+  background: #6c757d;
+}
+
+.amount.station-a {
+  color: #2a6df4;
+  background: transparent;
+}
+
+.amount.station-b {
+  color: #0d9e6a;
+  background: transparent;
+}
+
+.amount.station-c {
+  color: #e67e22;
+  background: transparent;
+}
+
+.amount.station-generic {
+  color: #6c757d;
+  background: transparent;
+}
+</style>

@@ -1,0 +1,162 @@
+import type { Station, StationCalcResult, TimeSlot } from './models.uts'
+import { minutesToTime, timeToMinutes } from './time.uts'
+
+export function calcBJTimePrice(startMin: number, durationMin: number, timeSlots: TimeSlot[]): number {
+  if (durationMin <= 0) return 0
+  let total = 0
+  let remaining = durationMin
+  let currentMin = startMin
+
+  let safety = 0
+  while (remaining > 0 && safety < 200) {
+    safety++
+    const dayMin = currentMin % 1440
+    let found = false
+    for (const slot of timeSlots) {
+      if (dayMin >= slot.start && dayMin < slot.end) {
+        const avail = slot.end - dayMin
+        const take = Math.min(remaining, avail)
+        total += (take / 60) * slot.price
+        remaining -= take
+        currentMin += take
+        found = true
+        break
+      }
+    }
+
+    if (!found) {
+      let nextStart = 1440
+      for (const slot of timeSlots) {
+        if (slot.start > dayMin && slot.start < nextStart) {
+          nextStart = slot.start
+        }
+      }
+
+      if (nextStart === 1440) {
+        const take = 1440 - dayMin
+        total += (take / 60) * timeSlots[0].price
+        remaining -= take
+        currentMin += take
+      } else {
+        const take = nextStart - dayMin
+        let price = timeSlots[0].price
+        for (const slot of timeSlots) {
+          if (dayMin >= slot.start && dayMin < slot.end) {
+            price = slot.price
+            break
+          }
+        }
+        total += (take / 60) * price
+        remaining -= take
+        currentMin += take
+      }
+    }
+  }
+
+  return total
+}
+
+export function calcParkingFee(station: Station, durationMin: number): number {
+  if (station.parkingRule === 'free') return 0
+  if (station.parkingRule === 'freeHour') {
+    const freeMin = station.parkingFreeMinutes || 60
+    if (durationMin <= freeMin) return 0
+    const extraMin = durationMin - freeMin
+    const hours = Math.ceil(extraMin / 60)
+    return hours * (station.parkingRatePerHour || 3)
+  }
+  if (station.parkingRule === 'tiered') {
+    const freeMin = station.parkingFreeMinutes || 0
+    if (durationMin <= freeMin) return 0
+    const extraMin = durationMin - freeMin
+    const hours = Math.ceil(extraMin / 60)
+    let fee = hours * (station.parkingRatePerHour || 3)
+    const maxFee = station.parkingMaxPerDay || 9
+    if (fee > maxFee) fee = maxFee
+    return fee
+  }
+  return 0
+}
+
+export function calcStation(
+  station: Station,
+  currentSOC: number,
+  targetSOC: number,
+  startTimeStr: string,
+  isFast: boolean,
+  batteryCapacityKwh: number
+): StationCalcResult {
+  const socDelta = targetSOC - currentSOC
+  if (socDelta <= 0) {
+    return {
+      error: '目标电量需大于当前电量',
+      energy: 0,
+      durationMin: 0,
+      electricFee: 0,
+      parkingFee: 0,
+      total: 0,
+      endTime: startTimeStr,
+      unsupported: false,
+    }
+  }
+
+  const energy = batteryCapacityKwh * (socDelta / 100)
+
+  let power = 0
+  let support = false
+  if (isFast) {
+    support = station.supportFast || false
+    power = station.powerFast || station.power || 0
+  } else {
+    support = station.supportSlow || false
+    power = station.powerSlow || station.power || 0
+  }
+
+  if (!support || power <= 0) {
+    return {
+      error: isFast ? '不支持快充' : '不支持慢充',
+      energy,
+      durationMin: 0,
+      electricFee: 0,
+      parkingFee: 0,
+      total: 0,
+      endTime: startTimeStr,
+      unsupported: true,
+    }
+  }
+
+  const durationMin = (energy / power) * 60
+
+  let electricFee = 0
+  if (station.fixedPrice !== undefined && station.fixedPrice !== null) {
+    electricFee = energy * Number(station.fixedPrice)
+  } else if (station.timeSlots) {
+    const startMin = timeToMinutes(startTimeStr)
+    electricFee = calcBJTimePrice(startMin, durationMin, station.timeSlots)
+  }
+
+  const parkingFee = calcParkingFee(station, durationMin)
+
+  const startMin = timeToMinutes(startTimeStr)
+  const endMin = startMin + durationMin
+  const endTimeStr = minutesToTime(endMin)
+
+  return {
+    error: null,
+    energy,
+    durationMin,
+    electricFee,
+    parkingFee,
+    total: electricFee + parkingFee,
+    endTime: endTimeStr,
+    unsupported: false,
+    powerUsed: power,
+  }
+}
+
+export function pickBestStationId(records: Array<{ stationId: string; result: StationCalcResult }>): string | null {
+  const valid = records.filter((r) => !r.result.unsupported && !r.result.error)
+  if (valid.length === 0) return null
+  valid.sort((a, b) => a.result.total - b.result.total)
+  return valid[0].stationId
+}
